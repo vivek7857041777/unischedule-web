@@ -1,63 +1,31 @@
-# UniSchedule Web — V5.0
+# UniSchedule Web PRO V6.0
 
-Browser-based Java OOP university timetable demo. Reuses the desktop PRO model, Greedy, Backtracking and Genetic schedulers, academic rules, JDBC services and report exporters. Uses Java 21's built-in HTTP server rather than Spring Boot; no Maven installation required. PostgreSQL is the hosted database. The desktop MySQL installation is not touched.
+Upgrade of the already deployed Java 21 HTTP-server web project. No new database tables or destructive migration. Existing Neon users, timetable, dated records, settings, and history stay in place. Preserve your database backups before testing writes. The update changes the web controller, new UI and integration classes, report workbook widths, Dockerfile and tests. The Java model and all existing scheduling / academic services and schema remain unchanged.
 
-## 1. Local preview (no database, read-only)
-On Windows extract the zip, open CMD and run:
+## Existing Windows deployment: safe update
 
-```bat
-cd /d C:\Users\sm\Downloads\UniSchedule_Web_Upgrade\UniSchedule_Web
-demo.bat
-```
+1. In PowerShell open your existing repo: `cd "$env:USERPROFILE\Downloads\UniSchedule_Web_Upgrade\UniSchedule_Web"` and check `git status`, `git branch --show-current`, `git remote -v`. Work on `main`, with a clean working tree. Save/commit your own work first if needed. Keep the old version in Git. In Neon, take a private backup or backup branch if your plan supports it; do not delete the production branch.
+2. Extract `UniSchedule_Web_PRO_Update.zip` into Downloads. It contains a single `UniSchedule_Web_PRO_Update` folder. Inspect `apply_update.ps1` before running. From the existing project folder, execute `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\UniSchedule_Web_PRO_Update\apply_update.ps1" -Target "$PWD"`. If Windows extracted an extra folder, adjust the script path. ExecutionPolicy Bypass here applies only to that PowerShell process, not the machine. Alternatively copy only the files listed in the script manually; do not replace `.git`, lib or database.
+3. Run `./build.bat` then `./demo.bat` in your existing repository. Open http://localhost:8080/?page=timetable . Demo is read-only and intentionally has two menu links; it is not the full cloud portal. Try Batch/Faculty/Room view, Excel grid, and theme. Ctrl+C ends demo. No local connection to Neon needed.
+4. Run `git status --short`, review `git diff`, and stage only the intended changes: `git add src/unischedule/web/WebApp.java src/unischedule/web/Portal.java src/unischedule/web/Assets.java src/unischedule/web/OptionalServices.java src/unischedule/pro/ReportExport.java test/PortalTest.java Dockerfile README.md`. Run `git diff --cached --stat`, then `git commit -m "Upgrade UniSchedule Web PRO V6"`, then `git push origin main`. Do not commit passwords, SQL dumps, or generated JARs. If you do not want to run a script, copy the same eight listed files manually before building. Render builds directly from Java sources, not the packaged JAR.
+5. Open Render's existing `unischedule-web` service. Do not create a new service. Auto Deploy on commit will build the new revision; otherwise Manual Deploy > Deploy latest commit. Keep root directory empty, Docker build context `.`, Dockerfile path `Dockerfile`, and existing environment values (WEB_DEMO=false, COOKIE_SECURE=true, DB_URL, DB_USER, DB_PASSWORD, TZ). No environment changes are required for the core upgrade. ADMIN_PASSWORD is bootstrap-only; existing login credentials are stored in PostgreSQL. Previously exposed credentials should be rotated: app password in Profile or Accounts, Neon password via Neon role reset then update DB_PASSWORD on Render; after admin login is confirmed, remove bootstrap ADMIN_PASSWORD from Render.
+6. On deployment success, open your existing public URL `https://unischedule-web.onrender.com` and log in as admin again. Restart clears in-memory sessions but not database records. Check new sidebar, settings, analytics, timetable grid and role restrictions using test accounts and synthetic data. Avoid re-generating a real timetable simply to test; run comparison first (does not publish), or use a separate test database. Deployment success alone is not a security or feature test.
 
-Open http://localhost:8080 . Sample data contains 46 scheduled sessions; browse the timetable and download PDF/Excel. Ctrl+C stops the process. The demo listens only on loopback. Login, writes and academic modules require PostgreSQL mode. If your extracted folder is different, change the `cd` path. You already have Java 21; no new installation is required for this preview.
+## What is new
+- Responsive sidebar, redesigned login, explicit light/dark switch, dashboard and status tiles.
+- Weekly day/period timetable with colored lecture and lab cells, break and free periods. Batch, faculty and room views for admin; student and faculty automatically scoped to own identity. Multi-period labs show continuation. Print grid to PDF from browser; direct PDF list, Excel weekly grid, CSV list are also available.
+- Admin drag from first cell of unlocked session to another day/period (same room by default). Drop fills the edit form, review and click Validate & save. On touch devices use form. Locked session must first be unlocked at same slot/room. Server validates all hard constraints and existing dated commitments.
+- Scheduling settings editor (days, periods, break, daily limit, soft preferences, search attempts/time), preserves locked classes, validates before saving. Cloud search limit 15 seconds in settings; bounded search not global optimality.
+- Analytics: conflict validation, completeness, penalty, faculty workload, room utilization, and three-algorithm comparison on same snapshot without writing.
+- Exam seating list for admin, individual seat for student. Seat numbers derived from enabled account usernames in each batch, freeze roster before final print. Dated calendar / leave / substitutes / exam / bookings and attendance retained.
+- Faculty issues a 5-minute attendance code; QR PNG appears when ZXing library available. Docker downloads pinned ZXing Core 3.5.3; camera scanning works only with native BarcodeDetector and camera permission on compatible HTTPS browsers, manual code remains fallback. QR/camera are not proof of physical presence. No QR runtime test here.
+- Manual email to a registered enabled account via Resend HTTPS API: optional, off by default. Set RESEND_API_KEY and EMAIL_FROM in Render, with verified sender and provider quota. Send only to opted-in test users. Provider acceptance is not actual delivery. SMTP blocked on free Render standard ports; provider setup and delivery not tested. In-app announcements work independently.
+- Download weekly .ust project backup in History; existing history restoration restores weekly project only. Full DB backup/restore stays in Neon/provider tools, not browser upload; do not import arbitrary dumps into production.
+- Multi-campus stays isolated via separate service/database per campus, not centralized cross-campus optimization. For another campus, create separate database and service configured with its own credentials; free hosting limits apply. No shared accounts across campus databases.
+- Fix HTTP HEAD response handling to avoid earlier startup warning. Existing immediate database save, user management, passwords, role checks, attendance, leave, substitution, notifications, reports and audit retained. No new SQL migration is required.
 
-## 2. GitHub repository
-Create a private repository named `unischedule-web` at https://github.com/new . Do not add a README if using Git command line. Install Git for Windows if needed: https://git-scm.com/download/win . Open a new CMD in this project directory and run:
+## Rollback
+If deployment fails, read the latest Render logs. To undo this code update on main, after committing it and before further changes, run `git revert HEAD`, then `git push origin main`. This creates a normal rollback commit. It does not restore database changes users made during the update. Restore a database only from a trusted backup with care. If later commits exist, revert the specific update commit instead.
 
-```bat
-git init
-git add .
-git commit -m "Initial UniSchedule Web"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/unischedule-web.git
-git push -u origin main
-```
-
-Replace YOUR_USERNAME with your GitHub username. If Git requests identity, set `git config --global user.name "Your Name"` and `git config --global user.email "Your GitHub email"` first. Authenticate in the browser if prompted. Never commit passwords, `.env`, MySQL dumps, private student data, or database URLs containing credentials. GitHub Pages does NOT run Java servers.
-
-## 3. Neon PostgreSQL
-Open https://console.neon.tech/ . Select the Free plan and create a separate project, e.g. `unischedule-web`. Open Connect, select the database and role, and disable connection pooling (use a **direct** endpoint, not one containing `-pooler`), because the reused academic service uses PostgreSQL session-level advisory locks. Copy the host, database, username and password privately. For example, if the connection is `postgresql://ROLE:PASSWORD@HOST/DB?sslmode=require`, prepare these Render environment variables:
-
-| Key | Value |
-|---|---|
-| DB_URL | `jdbc:postgresql://HOST:5432/DB?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` |
-| DB_USER | ROLE |
-| DB_PASSWORD | Actual database password, not URL-encoded |
-| ADMIN_PASSWORD | New unique application admin password (12–128 characters) |
-| COOKIE_SECURE | true |
-| TZ | Asia/Kolkata |
-
-Use your real values, not the placeholders. The TLS URL uses Java's trusted certificate authorities and hostname verification. Keep the Neon database dedicated to this app; do not reuse a database with unrelated tables. On first boot the app creates its schema and sample timetable and bootstraps admin. No manual MySQL migration is required. The previous desktop MySQL data and users are not copied. Use demo accounts and fictional academic records until security/privacy and live database tests are complete.
-
-## 4. Render deployment
-Open https://dashboard.render.com/ and sign in. Select New > Web Service > connect GitHub, grant access only to this repository, choose `unischedule-web`. Choose Docker runtime, branch `main`, free instance (if available), leave root directory empty and Dockerfile path at `./Dockerfile`. Select a region near the database if offered. In Environment Variables add the six values above. Health Check Path: `/health` (if presented under Advanced). Create/Deploy Web Service. Render provides PORT; no manual start/build command is required in Docker mode. The Dockerfile compiles the Java sources and downloads the pinned PostgreSQL JDBC dependency. Check Logs; successful startup prints `UniSchedule Web listening on port ...`. Open the HTTPS `onrender.com` URL shown in dashboard. After initial admin login succeeds, remove `ADMIN_PASSWORD` from Render settings; it is only needed for initial setup, not for subsequent deployments. Do not reset/delete the cloud database when redeploying.
-
-## 5. Online login and verification
-On the website log in as `admin` with the NEW application admin password; students do not need DB credentials. In Accounts, create a test faculty account with F01 and a test student account with CSE5A. Use different passwords, minimum 10 characters. Dashboard > Generate & save; verify complete schedule. Sign out; sign in as faculty and student separately and verify only intended timetable rows are visible. Try direct admin URL `/?page=accounts` as student; should give HTTP 403. Test PDF and Excel, then restart/redeploy and confirm data is retained and accounts remain. Test Academic, Attendance, Notifications, Profile and History modules before wider sharing. For attendance create actual test student accounts before opening a roster. Use valid dates and scheduled session numbers. Keep a backup in Neon before making schema changes.
-
-## 6. Future updates
-Edit Java files in `src`, styles and HTML in `src/unischedule/web/WebApp.java`, and schema with additive migrations. Run `build.bat` then `demo.bat` locally. Commit changes and push:
-
-```bat
-git add .
-git commit -m "Describe your changes"
-git push origin main
-```
-
-If Render auto-deploy is enabled, it redeploys the linked branch automatically. Otherwise use Manual Deploy > Deploy latest commit. Never delete the database to deploy new code. Free Render services sleep after inactivity; restart clears in-memory login sessions (users must sign in again), not cloud database data. Free tiers have usage quotas and can change.
-
-## Feature scope and limitations
-Implemented: secure-cookie login sessions, role checks, CSRF on authenticated writes, escaped server-rendered HTML, prepared statements, PBKDF2 authentication, bounded login attempts, admin account management, faculty/batch/room/course CRUD with regeneration, 3 schedulers, manual move and lock, immediate save, filtered timetables, date-specific schedule, leave/substitution/expertise, room booking and availability, exam scheduling, attendance/manual/code check-in and statistics, announcements, profile, feedback, history, audit, PDF/XLSX, workload chart and system-theme dark mode. Academic service uses direct PostgreSQL JDBC and PostgreSQL advisory locks. The browser version does not yet implement QR camera scanning, SMTP email, graphical drag-and-drop, exam seating printout, multi-campus management, custom scheduling settings editor, desktop database migration, PWA, or self-service registration/recovery. Admin can reset passwords. Backup/restore is via the cloud database provider (timetable snapshot restoration is in-app). No public anonymous registration. Data writes are not enabled in demo mode.
-
-Local checks: Java 21 compilation; 16 original scheduling checks, 9 authentication checks, 19 academic/rule/export checks passed. HTTP demo dashboard, timetable, PDF, XLSX, health endpoint, restricted admin path (403), and POST rejection (405) verified. Sample 46/46 sessions; XLSX 47 rows including header; PDF two pages. These are not live PostgreSQL or Render integration tests. The build environment has no Maven/network access, PostgreSQL driver, PostgreSQL service or Docker engine, so actual database and cloud deployment must be tested on your accounts. The code is a semester-level demo, not production-certified software; use only synthetic data and a limited audience until independent security and privacy review. Keep the repo private; use HTTPS; restrict who gets accounts. No cloud account or public URL has been created by this package.
+## Tests and limitations
+See docs/VERIFICATION.txt. Core tests and local demo pass; real PostgreSQL-backed operations, Render Docker deployment, Windows script, optional QR and email require verification. Read-only demo shows only Dashboard and Timetable; cloud authenticated pages show the rest. Use fictional data and a limited audience until security/privacy review. This is not production-certified. Advanced browser PWA/offline support, self-service recovery, centralized campuses, automatic background email, cross-campus scheduling, native camera support across all browsers, full in-app database restore and desktop MySQL migration are not provided. Existing web app account recovery remains admin-assisted. Free Render can sleep; Neon/Render quotas apply.
