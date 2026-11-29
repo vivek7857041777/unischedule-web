@@ -1,0 +1,7 @@
+package unischedule.engine;
+import java.util.*;import java.util.function.*;import static unischedule.model.Model.*;
+/** Fast alternative strategy; may return partial results even when a full solution exists. */
+public final class GreedyScheduler implements SchedulingStrategy {
+ public String name(){return "Greedy first-fit";}
+ public Schedule generate(Project p,BooleanSupplier cancelled,Consumer<String> progress){List<Allocation> out=new ArrayList<>(p.schedule().allocations().stream().filter(Allocation::locked).toList());List<String> errors=Constraints.validate(p,out,false);if(!errors.isEmpty())throw new IllegalArgumentException(errors.get(0));Constraints.Occupancy o=new Constraints.Occupancy(p);Set<Session> fixed=new HashSet<>();for(Allocation a:out){o.add(a);fixed.add(a.session());}Map<Session,List<Allocation>> d=new LinkedHashMap<>();for(Session s:p.sessions())if(!fixed.contains(s)){if(cancelled.getAsBoolean())break;d.put(s,Constraints.candidates(p,s));}List<Session> order=new ArrayList<>(d.keySet());order.sort(Comparator.comparingInt(s->d.get(s).size()));for(Session s:order){if(cancelled.getAsBoolean())break;progress.accept("Placing "+s);Allocation a=d.get(s).stream().filter(o::fits).min(Comparator.comparingInt(o::localCost)).orElse(null);if(a!=null){o.add(a);out.add(a);}}boolean complete=out.size()==p.sessions().size()&&!p.courses().isEmpty();return new Schedule(out,complete,Constraints.score(p,out),(complete?"Complete":"Partial")+" greedy timetable.");}
+}
