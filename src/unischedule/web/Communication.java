@@ -57,7 +57,7 @@ final class Communication {
     case "signal"->HUB.signal(me,tab,id,v(p,"kind"),p.getOrDefault("payload",""));
     case "accept"->HUB.accept(me,tab,id);
     case "end"->HUB.end(me,tab,id);
-    case "ice"->result="{\"servers\":"+ice()+"}";
+    case "ice"->{HUB.authorizeIce(me,tab,id);lease.close();result=TurnixIce.config(ice());}
     default->{
      switch(op){
       case "contacts"->result="{\"contacts\":"+contacts(c,me)+"}";
