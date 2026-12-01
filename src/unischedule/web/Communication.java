@@ -53,10 +53,10 @@ final class Communication {
   try{if(DEMO||s==null){err(x,401,"Sign in to use communications");return;}if(!x.getRequestMethod().equals("POST")){err(x,405,"POST required");return;}Map<String,String> p=body(x);if(!s.csrf().equals(p.get("csrf")))throw new SecurityException("Invalid session token");String me=s.user().username(),op=v(p,"op"),other=v(p,"peer"),tab=v(p,"tab"),id=v(p,"id");if(!tab.matches("[a-zA-Z0-9_-]{16,100}"))throw new IllegalArgumentException("Invalid tab");if(!allowed(me)){err(x,429,"Too many requests; try again shortly");return;}String result="{}";
    // Signaling uses RAM; account status was revalidated using the leased connection.
    switch(op){
-    case "poll"->{presence.put(me,System.currentTimeMillis());result="{\"call\":"+snap(HUB.poll(me,tab,Long.parseLong(p.getOrDefault("after","0"))))+",\"revision\":"+revision(me)+"}";}
+    case "poll"->{presence.put(me,System.currentTimeMillis());result="{\"call\":"+snap(HUB.poll(me,tab,Long.parseLong(p.getOrDefault("after","0"))))+",\"revision\":"+revision(me)+",\"endReason\":"+j(HUB.endReason(me,tab,id))+"}";}
     case "signal"->HUB.signal(me,tab,id,v(p,"kind"),p.getOrDefault("payload",""));
     case "accept"->HUB.accept(me,tab,id);
-    case "end"->HUB.end(me,tab,id);
+    case "end"->HUB.end(me,tab,id,v(p,"reason"));
     case "ice"->{HUB.authorizeIce(me,tab,id);lease.close();result=TurnixIce.config(ice());}
     default->{
      switch(op){
