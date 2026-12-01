@@ -17,7 +17,7 @@ final class CallHub {
  }
  private final Map<String,Call> calls=new HashMap<>(); private final LongSupplier clock;
  CallHub(){this(System::currentTimeMillis);} CallHub(LongSupplier clock){this.clock=clock;}
- synchronized void sweep(){long now=clock.getAsLong();calls.values().removeIf(c-> now-c.aSeen>45000 || (c.state.equals("ringing")?now-c.created>40000:now-c.bSeen>45000));}
+ synchronized void sweep(){long now=clock.getAsLong();calls.values().removeIf(c-> now-c.aSeen>45000 || (c.state.equals("ringing")?now-c.created>60000:now-c.bSeen>45000));}
  private Call find(String user){return calls.values().stream().filter(c->c.member(user)).findFirst().orElse(null);}
  synchronized String invite(String user,String peer,String tab,String mode){sweep();if(user.equals(peer)||!Set.of("audio","video").contains(mode))throw new IllegalArgumentException("Invalid call");if(find(user)!=null||find(peer)!=null)throw new IllegalArgumentException("Someone is already in a call");if(calls.size()>=80)throw new IllegalArgumentException("Call capacity reached");Call c=new Call(user,peer,tab,mode,clock.getAsLong());calls.put(c.id,c);return c.id;}
  synchronized void accept(String user,String tab,String id){sweep();Call c=calls.get(id);if(c==null||!c.b.equals(user)||!c.state.equals("ringing"))throw new IllegalArgumentException("Call no longer available");c.btab=tab;c.state="accepted";c.bSeen=clock.getAsLong();}

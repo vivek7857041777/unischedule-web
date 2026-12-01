@@ -1,0 +1,10 @@
+package unischedule.web;
+import java.lang.reflect.Proxy;
+import java.sql.*;
+import java.util.concurrent.atomic.AtomicInteger;
+public class CommLatencyTest {
+ static int n;
+ static void ok(boolean b,String s){if(!b)throw new AssertionError(s);n++;System.out.println("PASS "+s);}
+ static Connection fake(AtomicInteger closed){boolean[] dead={false};return (Connection)Proxy.newProxyInstance(Connection.class.getClassLoader(),new Class[]{Connection.class},(o,m,a)->switch(m.getName()){case "isClosed"->dead[0];case "getAutoCommit"->true;case "isValid"->!dead[0];case "close"->{if(!dead[0])closed.incrementAndGet();dead[0]=true;yield null;}default->throw new UnsupportedOperationException(m.getName());});}
+ public static void main(String[] args)throws Exception{AtomicInteger opened=new AtomicInteger(),closed=new AtomicInteger();CommPool p=new CommPool(()->{opened.incrementAndGet();return fake(closed);},2);Connection first;try(var l=p.acquire()){first=l.connection();}try(var l=p.acquire()){ok(first==l.connection()&&opened.get()==1,"Connection reused");try(var other=p.acquire()){ok(other.connection()!=first&&opened.get()==2,"Concurrent leases are exclusive");}l.invalidate();}ok(closed.get()==1,"Invalid connection discarded");try(var l=p.acquire();var other=p.acquire()){ok(opened.get()==3,"Pool replenishes discarded connection");}long before=Communication.revision("third");Communication.changed("alice","bob");ok(Communication.revision("alice")==Communication.revision("bob")&&Communication.revision("alice")>0,"Both chat peers receive change revision");ok(Communication.revision("third")==before,"Unrelated peer revision unaffected");long old=Communication.revision("alice");Communication.changed("alice","bob");ok(Communication.revision("alice")>old,"New changes advance revision");ok(CommAssets.JS.contains("1200")&&CommAssets.JS.contains("result.revision")&&CommAssets.JS.contains("testDevice"),"Faster change polling and device checks present");System.out.println("ALL "+n+" LATENCY CHECKS PASSED");}
+}
