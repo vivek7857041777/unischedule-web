@@ -1,0 +1,29 @@
+package unischedule.web;
+
+import java.util.*;
+import java.util.function.LongSupplier;
+
+/** Ephemeral one-to-one signaling; never accepts media or writes to disk/database. */
+final class CallHub {
+ record Signal(long seq,String kind,String payload){}
+ record Snapshot(String id,String peer,String mode,String state,boolean caller,List<Signal> signals){}
+ private static final class Call {
+  final String id=UUID.randomUUID().toString(), a,b,atab,mode;
+  String btab,state="ringing"; long created, aSeen,bSeen,seq; boolean offer,answer;
+  final List<Signal> toA=new ArrayList<>(),toB=new ArrayList<>();
+  Call(String a,String b,String tab,String mode,long now){this.a=a;this.b=b;atab=tab;this.mode=mode;created=aSeen=bSeen=now;}
+  boolean member(String u){return a.equals(u)||b.equals(u);}
+  boolean owns(String u,String tab){return a.equals(u)?atab.equals(tab):b.equals(u)&&Objects.equals(btab,tab);}
+ }
+ private final Map<String,Call> calls=new HashMap<>(); private final LongSupplier clock;
+ CallHub(){this(System::currentTimeMillis);} CallHub(LongSupplier clock){this.clock=clock;}
+ synchronized void sweep(){long now=clock.getAsLong();calls.values().removeIf(c-> now-c.aSeen>45000 || (c.state.equals("ringing")?now-c.created>40000:now-c.bSeen>45000));}
+ private Call find(String user){return calls.values().stream().filter(c->c.member(user)).findFirst().orElse(null);}
+ synchronized String invite(String user,String peer,String tab,String mode){sweep();if(user.equals(peer)||!Set.of("audio","video").contains(mode))throw new IllegalArgumentException("Invalid call");if(find(user)!=null||find(peer)!=null)throw new IllegalArgumentException("Someone is already in a call");if(calls.size()>=80)throw new IllegalArgumentException("Call capacity reached");Call c=new Call(user,peer,tab,mode,clock.getAsLong());calls.put(c.id,c);return c.id;}
+ synchronized void accept(String user,String tab,String id){sweep();Call c=calls.get(id);if(c==null||!c.b.equals(user)||!c.state.equals("ringing"))throw new IllegalArgumentException("Call no longer available");c.btab=tab;c.state="accepted";c.bSeen=clock.getAsLong();}
+ synchronized void end(String user,String tab,String id){sweep();Call c=calls.get(id);if(c==null)return;if(!c.owns(user,tab)&&!(c.b.equals(user)&&c.state.equals("ringing")))throw new SecurityException("Not your call");calls.remove(id);}
+ synchronized void disconnectPair(String a,String b){calls.values().removeIf(c->c.member(a)&&c.member(b));}
+ synchronized void disconnectUser(String u){calls.values().removeIf(c->c.member(u));}
+ synchronized Snapshot poll(String user,String tab,long after){sweep();Call c=find(user);if(c==null)return null;boolean a=c.a.equals(user);if(!c.owns(user,tab)&&!(c.b.equals(user)&&c.state.equals("ringing")))return null;if(a)c.aSeen=clock.getAsLong();else if(c.btab!=null)c.bSeen=clock.getAsLong();List<Signal> q=a?c.toA:c.toB;return new Snapshot(c.id,a?c.b:c.a,c.mode,c.state,a,q.stream().filter(s->s.seq()>after).toList());}
+ synchronized void signal(String user,String tab,String id,String kind,String payload){sweep();Call c=calls.get(id);if(c==null||!c.owns(user,tab)||!c.state.equals("accepted"))throw new IllegalArgumentException("Call ended or not accepted");boolean a=c.a.equals(user);if(!Set.of("offer","answer","ice").contains(kind)||payload.isBlank()||payload.length()>(kind.equals("ice")?3000:18000))throw new IllegalArgumentException("Invalid signal");if(kind.equals("offer")){if(!a||c.offer)throw new IllegalArgumentException("Unexpected offer");c.offer=true;}if(kind.equals("answer")){if(a||!c.offer||c.answer)throw new IllegalArgumentException("Unexpected answer");c.answer=true;}List<Signal> q=a?c.toB:c.toA;if(q.size()>=128)throw new IllegalArgumentException("Too many signals");q.add(new Signal(++c.seq,kind,payload));}
+}
